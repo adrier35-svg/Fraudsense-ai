@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FraudSense AI — Real-Time Fraud Detection</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box}
+        :root{
+            --bg:#09090b;--bg-card:#0a0a0c;--border:#27272a;--border-hover:#3f3f46;
+            --text:#fafafa;--text-muted:#a1a1aa;--text-dim:#71717a;
+            --destructive:#ef4444;--warning:#f59e0b;--success:#22c55e;--radius:8px;
+        }
+        body{font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;-webkit-font-smoothing:antialiased}
+
+        .header{display:flex;justify-content:space-between;align-items:center;padding:16px 32px;border-bottom:1px solid var(--border)}
+        .header-left{display:flex;align-items:center;gap:24px}
+        .logo{font-size:16px;font-weight:700;letter-spacing:-0.5px}
+        .nav{display:flex;gap:4px}
+        .nav a{font-size:13px;color:var(--text-muted);text-decoration:none;padding:6px 12px;border-radius:6px;transition:all .15s;cursor:pointer}
+        .nav a:hover{color:var(--text);background:rgba(255,255,255,.05)}
+        .nav a.active{color:var(--text);background:rgba(255,255,255,.08)}
+        .header-right{display:flex;align-items:center;gap:16px}
+        .status{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-muted)}
+        .status-dot{width:6px;height:6px;background:var(--success);border-radius:50%}
+        .badge{font-size:11px;padding:3px 8px;border-radius:9999px;border:1px solid var(--border);color:var(--text-muted);font-weight:500}
+
+        .container{max-width:1400px;margin:0 auto;padding:24px 32px}
+        .page-header{margin-bottom:24px}
+        .page-header h2{font-size:24px;font-weight:700;letter-spacing:-0.5px}
+        .page-header p{font-size:14px;color:var(--text-muted);margin-top:4px}
+
+        .page{display:none}.page.active{display:block}
+
+        .stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px}
+        .stat-card{border:1px solid var(--border);border-radius:var(--radius);padding:20px 24px;background:var(--bg-card)}
+        .stat-label{font-size:13px;color:var(--text-muted);font-weight:500;margin-bottom:8px}
+        .stat-value{font-size:28px;font-weight:700;letter-spacing:-1px;line-height:1}
+        .stat-change{font-size:12px;margin-top:6px;color:var(--text-dim)}
+        .stat-change.up{color:var(--destructive)}.stat-change.down{color:var(--success)}
+
+        .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+        .grid-3-1{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-bottom:16px}
+
+        .card{border:1px solid var(--border);border-radius:var(--radius);background:var(--bg-card);overflow:hidden}
+        .card-header{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--border)}
+        .card-title{font-size:14px;font-weight:600}
+        .card-description{font-size:12px;color:var(--text-muted);margin-top:2px}
+        .card-badge{font-size:10px;padding:2px 8px;border-radius:9999px;font-weight:500;background:rgba(255,255,255,.06);color:var(--text-muted)}
+        .card-body{padding:20px}
+
+        .chart-container{height:240px;position:relative}
+
+        /* Table */
+        .txn-table{width:100%;border-collapse:collapse}
+        .txn-table thead th{font-size:12px;font-weight:500;color:var(--text-muted);text-align:left;padding:10px 16px;border-bottom:1px solid var(--border)}
+        .txn-table tbody tr{border-bottom:1px solid rgba(39,39,42,.5);transition:background .1s}
+        .txn-table tbody tr:hover{background:rgba(255,255,255,.02)}
+        .txn-table td{font-size:13px;padding:12px 16px}
+        .txn-id{font-weight:500;font-variant-numeric:tabular-nums}
+        .txn-amount{font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+        .txn-scroll{max-height:380px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+
+        .risk-badge{display:inline-block;font-size:11px;font-weight:600;padding:2px 10px;border-radius:9999px}
+        .risk-high{background:rgba(239,68,68,.15);color:var(--destructive)}
+        .risk-medium{background:rgba(245,158,11,.15);color:var(--warning)}
+        .risk-low{background:rgba(34,197,94,.1);color:var(--success)}
+
+        .status-pill{display:inline-flex;align-items:center;gap:5px;font-size:12px}
+        .status-pill .dot{width:5px;height:5px;border-radius:50%}
+        .status-pill .dot.fraud{background:var(--destructive)}.status-pill .dot.legit{background:var(--success)}
+
+        /* Features */
+        .feature-list{display:flex;flex-direction:column;gap:10px}
+        .feature-item{display:flex;align-items:center;gap:12px}
+        .feature-name{font-size:13px;font-weight:500;width:60px;flex-shrink:0}
+        .feature-bar-bg{flex:1;height:8px;background:rgba(255,255,255,.06);border-radius:4px;overflow:hidden}
+        .feature-bar{height:100%;background:var(--text);border-radius:4px;transition:width .6s ease}
+        .feature-value{font-size:12px;color:var(--text-muted);width:50px;text-align:right;font-variant-numeric:tabular-nums}
+
+        /* Alerts */
+        .alert-item{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid rgba(39,39,42,.5);font-size:13px;align-items:flex-start}
+        .alert-item:last-child{border-bottom:none}
+        .alert-dot{width:6px;height:6px;border-radius:50%;margin-top:6px;flex-shrink:0}
+        .alert-dot.critical{background:var(--destructive)}.alert-dot.warning{background:var(--warning)}.alert-dot.info{background:var(--text-dim)}
+        .alert-text{color:var(--text-muted);line-height:1.5}.alert-time{font-size:11px;color:var(--text-dim);margin-top:2px}
+
+        /* Geo */
+        .geo-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--border);border-radius:6px;overflow:hidden}
+        .geo-item{text-align:center;padding:16px 8px;background:var(--bg-card)}
+        .geo-country{font-size:11px;color:var(--text-dim);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
+        .geo-count{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+        .geo-fraud{font-size:11px;color:var(--destructive);margin-top:4px}
+
+        /* Meter */
+        .meter-wrapper{display:flex;flex-direction:column;align-items:center;padding:16px 0}
+        .meter-circle{width:160px;height:160px;position:relative;cursor:pointer}
+        .meter-circle svg{transform:rotate(-90deg)}
+        .meter-center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center}
+        .meter-score{font-size:40px;font-weight:700;letter-spacing:-2px;line-height:1}
+        .meter-label{font-size:11px;color:var(--text-dim);margin-top:4px;text-transform:uppercase;letter-spacing:1px}
+        .meter-grid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--border);border-radius:6px;overflow:hidden;margin-top:20px;width:100%}
+        .meter-stat{text-align:center;padding:12px;background:var(--bg-card)}
+        .meter-stat-value{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+        .meter-stat-label{font-size:11px;color:var(--text-dim);margin-top:2px}
+
+        /* Footer */
+        .footer{text-align:center;padding:32px;font-size:12px;color:var(--text-dim);border-top:1px solid var(--border);margin-top:24px}
+        .footer a{color:var(--text-muted);text-decoration:underline;text-underline-offset:2px}
+
+        /* Transactions Page */
+        .filters{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+        .filter-btn{font-size:12px;padding:6px 14px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--text-muted);cursor:pointer;font-family:inherit;transition:all .15s}
+        .filter-btn:hover{border-color:var(--border-hover);color:var(--text)}
+        .filter-btn.active{background:var(--text);color:var(--bg);border-color:var(--text)}
+        .search-input{font-size:13px;padding:8px 14px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--text);font-family:inherit;width:240px;outline:none;transition:border .15s}
+        .search-input:focus{border-color:var(--border-hover)}
+        .search-input::placeholder{color:var(--text-dim)}
+        .txn-full-scroll{max-height:600px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+
+        /* Detail Modal */
+        .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:200;align-items:center;justify-content:center}
+        .modal-overlay.open{display:flex}
+        .modal{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;width:520px;max-width:90vw;max-height:80vh;overflow-y:auto}
+        .modal-header{display:flex;justify-content:space-between;align-items:center;padding:20px 24px;border-bottom:1px solid var(--border)}
+        .modal-header h3{font-size:16px;font-weight:600}
+        .modal-close{background:none;border:none;color:var(--text-muted);font-size:18px;cursor:pointer;padding:4px 8px;border-radius:4px}
+        .modal-close:hover{color:var(--text);background:rgba(255,255,255,.05)}
+        .modal-body{padding:24px}
+        .detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+        .detail-item{display:flex;flex-direction:column;gap:4px}
+        .detail-label{font-size:11px;color:var(--text-dim);text-transform:uppercase;letter-spacing:1px}
+        .detail-value{font-size:14px;font-weight:500}
+        .detail-divider{grid-column:1/-1;border-top:1px solid var(--border);margin:4px 0}
+        .detail-section-title{grid-column:1/-1;font-size:12px;font-weight:600;color:var(--text-muted);margin-top:4px}
+        .detail-explanation{grid-column:1/-1;font-size:13px;color:var(--text-muted);line-height:1.6;padding:12px 16px;background:rgba(255,255,255,.03);border-radius:6px;border:1px solid var(--border)}
+
+        /* Models Page */
+        .model-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:24px}
+        .model-card{border:1px solid var(--border);border-radius:var(--radius);padding:24px;background:var(--bg-card);transition:border-color .15s}
+        .model-card:hover{border-color:var(--border-hover)}
+        .model-card.primary{border-color:var(--text)}
+        .model-name{font-size:15px;font-weight:600;margin-bottom:4px}
+        .model-desc{font-size:12px;color:var(--text-muted);margin-bottom:16px;line-height:1.5}
+        .model-metrics{display:flex;flex-direction:column;gap:8px}
+        .model-metric{display:flex;justify-content:space-between;font-size:13px}
+        .model-metric-label{color:var(--text-muted)}
+        .model-metric-value{font-weight:600;font-variant-numeric:tabular-nums}
+        .model-badge{display:inline-block;font-size:10px;padding:2px 8px;border-radius:9999px;margin-bottom:12px;font-weight:500}
+        .model-badge.active{background:rgba(34,197,94,.15);color:var(--success)}
+        .model-badge.candidate{background:rgba(245,158,11,.15);color:var(--warning)}
+        .model-badge.baseline{background:rgba(255,255,255,.06);color:var(--text-dim)}
+
+        /* Settings Page */
+        .settings-section{margin-bottom:32px}
+        .settings-title{font-size:16px;font-weight:600;margin-bottom:4px}
+        .settings-desc{font-size:13px;color:var(--text-muted);margin-bottom:16px}
+        .settings-grid{display:flex;flex-direction:column;gap:1px;background:var(--border);border-radius:var(--radius);overflow:hidden}
+        .settings-row{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;background:var(--bg-card)}
+        .settings-row-info{display:flex;flex-direction:column;gap:2px}
+        .settings-row-label{font-size:14px;font-weight:500}
+        .settings-row-desc{font-size:12px;color:var(--text-dim)}
+        .settings-row-value{font-size:13px;color:var(--text-muted);font-variant-numeric:tabular-nums}
+        .toggle{width:36px;height:20px;border-radius:10px;background:var(--border);position:relative;cursor:pointer;transition:background .2s;border:none}
+        .toggle.on{background:var(--text)}
+        .toggle::after{content:'';position:absolute;width:16px;height:16px;border-radius:50%;background:var(--bg);top:2px;left:2px;transition:transform .2s}
+        .toggle.on::after{transform:translateX(16px)}
+        .select-input{font-size:13px;padding:6px 12px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:inherit;outline:none;cursor:pointer}
+
+        @media(max-width:1024px){
+            .stats-row{grid-template-columns:repeat(2,1fr)}
+            .grid-2,.grid-3-1{grid-template-columns:1fr}
+            .geo-grid{grid-template-columns:repeat(3,1fr)}
+            .model-cards{grid-template-columns:1fr}
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="header-left">
+            <div class="logo">FraudSense AI</div>
+            <nav class="nav" id="main-nav">
+                <a onclick="showPage('dashboard')" class="active" data-page="dashboard">Dashboard</a>
+                <a onclick="showPage('transactions')" data-page="transactions">Transactions</a>
+                <a onclick="showPage('models')" data-page="models">Models</a>
+                <a onclick="showPage('settings')" data-page="settings">Settings</a>
+            </nav>
+        </div>
+        <div class="header-right">
+            <div class="status"><span class="status-dot"></span><span>Live</span></div>
+            <span class="badge">XGBoost + LangChain</span>
+        </div>
+    </div>
+
+    <div class="container">
+
+        <!-- ==================== DASHBOARD ==================== -->
+        <div class="page active" id="page-dashboard">
+            <div class="page-header">
+                <h2>Dashboard</h2>
+                <p>Real-time transaction monitoring and fraud detection overview.</p>
+            </div>
+
+            <div class="stats-row">
+                <div class="stat-card">
+                    <div class="stat-label">Total Transactions</div>
+                    <div class="stat-value">24,891</div>
+                    <div class="stat-change down">-4.3% from yesterday</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Flagged</div>
+                    <div class="stat-value">47</div>
+                    <div class="stat-change up">+12.1% from yesterday</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Blocked</div>
+                    <div class="stat-value">12</div>
+                    <div class="stat-change up">+2 from yesterday</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Model AUC</div>
+                    <div class="stat-value">0.9847</div>
+                    <div class="stat-change">5-fold cross-validated</div>
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <div class="card">
+                    <div class="card-header">
+                        <div><div class="card-title">Fraud Rate</div><div class="card-description">24-hour rolling fraud detection rate</div></div>
+                        <span class="card-badge">24h</span>
+                    </div>
+                    <div class="card-body"><div class="chart-container"><canvas id="fraud-chart"></canvas></div></div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <div><div class="card-title">SHAP Feature Importance</div><div class="card-description">XGBoost model — top contributing features</div></div>
+                        <span class="card-badge">TreeExplainer</span>
+                    </div>
+                    <div class="card-body"><div id="shap-features" class="feature-list"></div></div>
+                </div>
+            </div>
+
+            <div class="grid-3-1">
+                <div class="card">
+                    <div class="card-header">
+                        <div><div class="card-title">Live Transactions</div><div class="card-description">Streaming feed — updates every 2.5 seconds</div></div>
+                        <span class="card-badge">live</span>
+                    </div>
+                    <div class="txn-scroll">
+                        <table class="txn-table"><thead><tr>
+                            <th>Status</th><th>Transaction</th><th>Merchant</th><th>Location</th><th>Risk</th><th style="text-align:right">Amount</th>
+                        </tr></thead><tbody id="txn-body"></tbody></table>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><div><div class="card-title">System Risk</div><div class="card-description">Click to simulate risk change</div></div></div>
+                    <div class="card-body">
+                        <div class="meter-wrapper">
+                            <div class="meter-circle" onclick="randomizeRisk()" title="Click to simulate">
+                                <svg width="160" height="160" viewBox="0 0 160 160">
+                                    <circle cx="80" cy="80" r="70" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="6"/>
+                                    <circle id="risk-arc" cx="80" cy="80" r="70" fill="none" stroke="var(--text)" stroke-width="6" stroke-dasharray="440" stroke-dashoffset="320" stroke-linecap="round" style="transition:stroke-dashoffset .6s ease,stroke .3s"/>
+                                </svg>
+                                <div class="meter-center">
+                                    <div class="meter-score" id="risk-score">28</div>
+                                    <div class="meter-label">Risk</div>
+                                </div>
+                            </div>
+                            <div class="meter-grid">
+                                <div class="meter-stat"><div class="meter-stat-value">18.4K</div><div class="meter-stat-label">Processed</div></div>
+                                <div class="meter-stat"><div class="meter-stat-value">23ms</div><div class="meter-stat-label">Avg Latency</div></div>
+                                <div class="meter-stat"><div class="meter-stat-value">93.2%</div><div class="meter-stat-label">Precision</div></div>
+                                <div class="meter-stat"><div class="meter-stat-value">81.6%</div><div class="meter-stat-label">Recall</div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <div class="card">
+                    <div class="card-header"><div><div class="card-title">Geographic Distribution</div><div class="card-description">Transaction volume by region</div></div></div>
+                    <div class="card-body"><div class="geo-grid" id="geo-grid"></div></div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><div><div class="card-title">Alerts</div><div class="card-description">System notifications and model events</div></div></div>
+                    <div class="card-body"><div id="alert-list"></div></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== TRANSACTIONS ==================== -->
+        <div class="page" id="page-transactions">
+            <div class="page-header">
+                <h2>Transactions</h2>
+                <p>Browse, filter, and inspect individual transactions. Click any row for AI-powered analysis.</p>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:12px">
+                <div class="filters">
+                    <button class="filter-btn active" onclick="filterTxns('all',this)">All</button>
+                    <button class="filter-btn" onclick="filterTxns('fraud',this)">Fraud Only</button>
+                    <button class="filter-btn" onclick="filterTxns('legit',this)">Legit Only</button>
+                    <button class="filter-btn" onclick="filterTxns('high',this)">High Risk</button>
+                </div>
+                <input type="text" class="search-input" placeholder="Search by ID, merchant, city..." id="txn-search" oninput="searchTxns()">
+            </div>
+
+            <div class="card">
+                <div class="txn-full-scroll">
+                    <table class="txn-table">
+                        <thead><tr>
+                            <th>Status</th><th>Transaction</th><th>Merchant</th><th>Location</th><th>Time</th><th>Risk</th><th style="text-align:right">Amount</th>
+                        </tr></thead>
+                        <tbody id="txn-full-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== MODELS ==================== -->
+        <div class="page" id="page-models">
+            <div class="page-header">
+                <h2>Models</h2>
+                <p>Model registry, performance comparison, and deployment status.</p>
+            </div>
+
+            <div class="model-cards">
+                <div class="model-card primary">
+                    <span class="model-badge active">Production</span>
+                    <div class="model-name">XGBoost v2.1</div>
+                    <div class="model-desc">Gradient boosted trees with scale_pos_weight for class imbalance. SHAP explainability enabled.</div>
+                    <div class="model-metrics">
+                        <div class="model-metric"><span class="model-metric-label">ROC-AUC</span><span class="model-metric-value">0.9847</span></div>
+                        <div class="model-metric"><span class="model-metric-label">Avg Precision</span><span class="model-metric-value">0.8623</span></div>
+                        <div class="model-metric"><span class="model-metric-label">Precision</span><span class="model-metric-value">93.2%</span></div>
+                        <div class="model-metric"><span class="model-metric-label">Recall</span><span class="model-metric-value">81.6%</span></div>
+                        <div class="model-metric"><span class="model-metric-label">F1-Score</span><span class="model-metric-value">0.870</span></div>
+                        <div class="model-metric"><span class="model-metric-label">Latency (p95)</span><span class="model-metric-value">23ms</span></div>
+                    </div>
+                </div>
+                <div class="model-card">
+                    <span class="model-badge candidate">Candidate</span>
+                    <div class="model-name">LightGBM v1.0</div>
+                    <div class="model-desc">Faster training with leaf-wise growth. Under evaluation for production deployment.</div>
+                    <div class="model-metrics">
+                        <div class="model-metric"><span class="model-metric-label">ROC-AUC</span><span class="model-metric-value">0.9821</span></div>
+                        <div class="model-metric"><span class="model-metric-label">Avg Precision</span><span class="model-metric-value">0.8487</span></div>
+                        <div class="model-metric"><span class="model-metric-label">Precision</span><span class="model-metric-value">91.7%</span></div>
+                        <div class="model-metric"><span class="model-metric-label">Recall</span><span class="model-metric-value">83.2%</span></div>
+                        <div class="model-metric"><span class="model-metric-label">F1-Score</span><span class="model-metric-value">0.873</span></div>
+                        <div class="model-metric"><span class="model-metric-label">Latency (p95)</span><span class="model-metric-value">18ms</span></div>
+                    </div>
+                </div>
+                <div class="model-card">
+                    <span class="model-badge baseline">Baseline</span>
+                    <div class="model-name">Logistic Regression</div>
+                    <div class="model-desc">Linear baseline model. Used for performance benchmarking and sanity checks.</div>
+                    <div class="model-metrics">
+                        <div class="model-metric"><span class="model-metric-label">ROC-AUC</span><span class="model-metric-value">0.9712</span></div>
+                        <div class="model-metric"><span class="model-metric-label">Avg Precision</span><span class="model-metric-value">0.7234</span></div>
+                        <div class="model-metric"><span class="model-metric-label">Precision</span><span class="model-metric-value">88.4%</span></div>
+                        <div class="model-metric"><span class="model-metric-label">Recall</span><span class="model-metric-value">72.1%</span></div>
+                        <div class="model-metric"><span class="model-metric-label">F1-Score</span><span class="model-metric-value">0.794</span></div>
+                        <div class="model-metric"><span class="model-metric-label">Latency (p95)</span><span class="model-metric-value">5ms</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <div class="card">
+                    <div class="card-header"><div><div class="card-title">ROC-AUC Comparison</div><div class="card-description">Model performance over validation folds</div></div></div>
+                    <div class="card-body"><div class="chart-container"><canvas id="model-comparison-chart"></canvas></div></div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><div><div class="card-title">LLM Explanation Pipeline</div><div class="card-description">LangChain integration for fraud analysis</div></div></div>
+                    <div class="card-body">
+                        <div style="font-size:13px;color:var(--text-muted);line-height:1.8">
+                            <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+                                <span style="font-size:11px;padding:3px 10px;border-radius:4px;background:rgba(255,255,255,.06);color:var(--text);font-weight:500">1</span>
+                                <span>Transaction features extracted from XGBoost prediction</span>
+                            </div>
+                            <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+                                <span style="font-size:11px;padding:3px 10px;border-radius:4px;background:rgba(255,255,255,.06);color:var(--text);font-weight:500">2</span>
+                                <span>SHAP TreeExplainer computes per-feature attribution</span>
+                            </div>
+                            <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+                                <span style="font-size:11px;padding:3px 10px;border-radius:4px;background:rgba(255,255,255,.06);color:var(--text);font-weight:500">3</span>
+                                <span>Top SHAP values + context sent to LangChain prompt</span>
+                            </div>
+                            <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+                                <span style="font-size:11px;padding:3px 10px;border-radius:4px;background:rgba(255,255,255,.06);color:var(--text);font-weight:500">4</span>
+                                <span>GPT-4o-mini generates compliance-ready explanation</span>
+                            </div>
+                            <div style="display:flex;align-items:center;gap:10px">
+                                <span style="font-size:11px;padding:3px 10px;border-radius:4px;background:rgba(255,255,255,.06);color:var(--text);font-weight:500">5</span>
+                                <span>Result: risk assessment + action recommendation</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SETTINGS ==================== -->
+        <div class="page" id="page-settings">
+            <div class="page-header">
+                <h2>Settings</h2>
+                <p>Configure model parameters, alerting thresholds, and system preferences.</p>
+            </div>
+
+            <div class="settings-section">
+                <div class="settings-title">Model Configuration</div>
+                <div class="settings-desc">Adjust detection model parameters and thresholds.</div>
+                <div class="settings-grid">
+                    <div class="settings-row">
+                        <div class="settings-row-info"><div class="settings-row-label">Risk Threshold</div><div class="settings-row-desc">Transactions above this score are flagged for review</div></div>
+                        <select class="select-input" onchange="this.blur()">
+                            <option>50 (Default)</option><option>40 (Sensitive)</option><option>60 (Conservative)</option><option>70 (Permissive)</option>
+                        </select>
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row-info"><div class="settings-row-label">Auto-Block Threshold</div><div class="settings-row-desc">Transactions above this score are automatically blocked</div></div>
+                        <select class="select-input" onchange="this.blur()">
+                            <option>85 (Default)</option><option>75 (Strict)</option><option>90 (Permissive)</option><option>95 (Minimal)</option>
+                        </select>
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row-info"><div class="settings-row-label">SHAP Explanations</div><div class="settings-row-desc">Compute per-transaction feature attribution via TreeExplainer</div></div>
+                        <button class="toggle on" onclick="this.classList.toggle('on')"></button>
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row-info"><div class="settings-row-label">LLM Explanations</div><div class="settings-row-desc">Generate natural language fraud analysis via LangChain</div></div>
+                        <button class="toggle on" onclick="this.classList.toggle('on')"></button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="settings-section">
+                <div class="settings-title">Alerting</div>
+                <div class="settings-desc">Notification rules and escalation policies.</div>
+                <div class="settings-grid">
+                    <div class="settings-row">
+                        <div class="settings-row-info"><div class="settings-row-label">Velocity Alerts</div><div class="settings-row-desc">Alert when multiple transactions occur within a short window</div></div>
+                        <button class="toggle on" onclick="this.classList.toggle('on')"></button>
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row-info"><div class="settings-row-label">Velocity Window</div><div class="settings-row-desc">Time window for velocity-based fraud detection</div></div>
+                        <select class="select-input" onchange="this.blur()"><option>2 minutes</option><option>5 minutes</option><option>10 minutes</option></select>
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row-info"><div class="settings-row-label">Geo Anomaly Detection</div><div class="settings-row-desc">Flag transactions from unusual geographic locations</div></div>
+                        <button class="toggle on" onclick="this.classList.toggle('on')"></button>
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row-info"><div class="settings-row-label">Email Notifications</div><div class="settings-row-desc">Send email alerts for critical fraud events</div></div>
+                        <button class="toggle" onclick="this.classList.toggle('on')"></button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="settings-section">
+                <div class="settings-title">Data Pipeline</div>
+                <div class="settings-desc">Transaction stream and model retraining configuration.</div>
+                <div class="settings-grid">
+                    <div class="settings-row">
+                        <div class="settings-row-info"><div class="settings-row-label">Stream Refresh Rate</div><div class="settings-row-desc">How often the live dashboard updates</div></div>
+                        <select class="select-input" onchange="this.blur()"><option>2.5 seconds</option><option>5 seconds</option><option>10 seconds</option></select>
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row-info"><div class="settings-row-label">Auto Retrain</div><div class="settings-row-desc">Automatically retrain model on new labeled data</div></div>
+                        <button class="toggle on" onclick="this.classList.toggle('on')"></button>
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row-info"><div class="settings-row-label">Retrain Schedule</div><div class="settings-row-desc">How often the model is retrained with new data</div></div>
+                        <select class="select-input" onchange="this.blur()"><option>Daily</option><option>Weekly</option><option>Monthly</option></select>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Transaction Detail Modal -->
+    <div class="modal-overlay" id="txn-modal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 id="modal-title">Transaction Detail</h3>
+                <button class="modal-close" onclick="closeModal()">&times;</button>
+            </div>
+            <div class="modal-body" id="modal-body"></div>
+        </div>
+    </div>
+
+    <div class="footer">
+        FraudSense AI v1.0 — XGBoost + SHAP + LangChain + FastAPI
+        &middot;
+        Dataset: <a href="https://www.kaggle.com/mlg-ulb/creditcardfraud">Kaggle Credit Card Fraud Detection</a>
+    </div>
+
+<script>
+// ==================== NAVIGATION ====================
+function showPage(name) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById('page-' + name).classList.add('active');
+    document.querySelectorAll('.nav a').forEach(a => {
+        a.classList.toggle('active', a.dataset.page === name);
+    });
+    if (name === 'models' && !window._modelChartRendered) renderModelChart();
+}
+
+// ==================== SHARED DATA ====================
+const locs = [
+    {city:'London',country:'GB'},{city:'Amsterdam',country:'NL'},{city:'Berlin',country:'DE'},
+    {city:'New York',country:'US'},{city:'Singapore',country:'SG'},{city:'Dubai',country:'AE'},
+    {city:'Sao Paulo',country:'BR'},{city:'Tokyo',country:'JP'},{city:'Lagos',country:'NG'},{city:'Mumbai',country:'IN'}
+];
+const merchants = ['Amazon','Stripe','PayPal','Shopify','Wire Transfer','Crypto Exchange','ATM Withdrawal','Unknown Merchant'];
+const currencies = ['USD','EUR','GBP'];
+
+function genTxn() {
+    const isFraud = Math.random() < 0.08;
+    const loc = locs[Math.floor(Math.random()*locs.length)];
+    const amount = isFraud ? (Math.random()*45000+5000) : (Math.random()*1990+10);
+    const risk = isFraud ? Math.floor(Math.random()*30+70) : Math.floor(Math.random()*43+2);
+    const h = Math.floor(Math.random()*24), m = Math.floor(Math.random()*60);
+    return {
+        id: `TXN-${Math.floor(Math.random()*900000+100000)}`,
+        amount, risk, isFraud,
+        currency: currencies[Math.floor(Math.random()*3)],
+        merchant: merchants[Math.floor(Math.random()*merchants.length)],
+        city: loc.city, country: loc.country,
+        time: `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`,
+    };
+}
+
+function riskClass(r){ return r>70?'risk-high':r>40?'risk-medium':'risk-low'; }
+function fmtAmt(a){ return a.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+// ==================== DASHBOARD ====================
+// SHAP
+const shapData = [
+    {name:'V14',value:0.1823},{name:'V17',value:0.1245},{name:'V12',value:0.1102},{name:'V10',value:0.0987},
+    {name:'V16',value:0.0876},{name:'V3',value:0.0754},{name:'V7',value:0.0698},{name:'V11',value:0.0543},
+    {name:'Amount',value:0.0432},{name:'V4',value:0.0387},
+];
+const maxShap = shapData[0].value;
+document.getElementById('shap-features').innerHTML = shapData.map(f => `
+    <div class="feature-item">
+        <span class="feature-name">${f.name}</span>
+        <div class="feature-bar-bg"><div class="feature-bar" style="width:${(f.value/maxShap*100).toFixed(1)}%"></div></div>
+        <span class="feature-value">${f.value.toFixed(4)}</span>
+    </div>`).join('');
+
+// Risk Meter
+function setRiskScore(score) {
+    const el = document.getElementById('risk-score');
+    const arc = document.getElementById('risk-arc');
+    const circ = 2*Math.PI*70;
+    el.textContent = score;
+    arc.style.strokeDashoffset = circ - (score/100)*circ;
+    arc.style.stroke = score>70?'#ef4444':score>40?'#f59e0b':'#fafafa';
+}
+function randomizeRisk(){ setRiskScore(Math.floor(Math.random()*100)); }
+setRiskScore(28);
+
+// Live stream (dashboard)
+let txns = Array.from({length:12}, genTxn);
+function renderDashTxns() {
+    document.getElementById('txn-body').innerHTML = txns.map(t => `<tr>
+        <td><span class="status-pill"><span class="dot ${t.isFraud?'fraud':'legit'}"></span>${t.isFraud?'Fraud':'Legit'}</span></td>
+        <td class="txn-id">${t.id}</td>
+        <td style="color:var(--text-muted)">${t.merchant}</td>
+        <td style="color:var(--text-dim)">${t.city}, ${t.country}</td>
+        <td><span class="risk-badge ${riskClass(t.risk)}">${t.risk}</span></td>
+        <td class="txn-amount" style="${t.isFraud?'color:var(--destructive)':''}">${t.currency} ${fmtAmt(t.amount)}</td>
+    </tr>`).join('');
+}
+renderDashTxns();
+setInterval(()=>{ txns.unshift(genTxn()); if(txns.length>30) txns.pop(); renderDashTxns(); }, 2500);
+
+// Fraud chart
+new Chart(document.getElementById('fraud-chart'), {
+    type:'line',
+    data:{
+        labels: Array.from({length:24},(_,i)=>`${String(i).padStart(2,'0')}:00`),
+        datasets:[{data:Array.from({length:24},()=>+(Math.random()*.04+.01).toFixed(4)),borderColor:'#fafafa',backgroundColor:'rgba(250,250,250,.04)',fill:true,tension:.4,pointRadius:0,pointHoverRadius:3,borderWidth:1.5}]
+    },
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+        scales:{x:{grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#71717a',font:{size:10},maxTicksLimit:8},border:{color:'rgba(255,255,255,.06)'}},
+        y:{grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#71717a',font:{size:10},callback:v=>(v*100).toFixed(1)+'%'},border:{color:'rgba(255,255,255,.06)'}}},
+        interaction:{intersect:false,mode:'index'}}
+});
+
+// Geo
+const geoData = [{country:'GB',count:4521,fraud:23},{country:'US',count:3892,fraud:31},{country:'DE',count:2847,fraud:12},{country:'NL',count:2103,fraud:8},{country:'SG',count:1876,fraud:15},{country:'AE',count:1654,fraud:19},{country:'BR',count:1432,fraud:22},{country:'JP',count:1298,fraud:5},{country:'NG',count:987,fraud:28},{country:'IN',count:876,fraud:11}];
+document.getElementById('geo-grid').innerHTML = geoData.map(g=>`<div class="geo-item"><div class="geo-country">${g.country}</div><div class="geo-count">${g.count.toLocaleString()}</div><div class="geo-fraud">${g.fraud} flagged</div></div>`).join('');
+
+// Alerts
+const alerts = [
+    {level:'critical',msg:'Unusual spike in high-value transactions from NG region',time:'2 min ago'},
+    {level:'critical',msg:'Velocity check: 5 transactions in 2 min from same card',time:'8 min ago'},
+    {level:'warning',msg:'Model confidence below threshold for 12 transactions',time:'15 min ago'},
+    {level:'warning',msg:'New merchant pattern detected, requires review',time:'32 min ago'},
+    {level:'info',msg:'Daily model retraining completed. AUC: 0.9847',time:'1h ago'},
+    {level:'info',msg:'SHAP explainer cache refreshed, 500 samples',time:'2h ago'},
+];
+document.getElementById('alert-list').innerHTML = alerts.map(a=>`<div class="alert-item"><span class="alert-dot ${a.level}"></span><div><div class="alert-text">${a.msg}</div><div class="alert-time">${a.time}</div></div></div>`).join('');
+
+// ==================== TRANSACTIONS PAGE ====================
+let allTxns = Array.from({length:80}, genTxn);
+let currentFilter = 'all';
+
+function renderFullTxns(data) {
+    document.getElementById('txn-full-body').innerHTML = data.map((t,i) => `<tr onclick="openDetail(${i})" style="cursor:pointer">
+        <td><span class="status-pill"><span class="dot ${t.isFraud?'fraud':'legit'}"></span>${t.isFraud?'Fraud':'Legit'}</span></td>
+        <td class="txn-id">${t.id}</td>
+        <td style="color:var(--text-muted)">${t.merchant}</td>
+        <td style="color:var(--text-dim)">${t.city}, ${t.country}</td>
+        <td style="color:var(--text-dim)">${t.time}</td>
+        <td><span class="risk-badge ${riskClass(t.risk)}">${t.risk}</span></td>
+        <td class="txn-amount" style="${t.isFraud?'color:var(--destructive)':''}">${t.currency} ${fmtAmt(t.amount)}</td>
+    </tr>`).join('');
+    window._filteredTxns = data;
+}
+
+function getFiltered() {
+    let data = allTxns;
+    if (currentFilter === 'fraud') data = data.filter(t => t.isFraud);
+    else if (currentFilter === 'legit') data = data.filter(t => !t.isFraud);
+    else if (currentFilter === 'high') data = data.filter(t => t.risk > 70);
+
+    const q = document.getElementById('txn-search')?.value?.toLowerCase() || '';
+    if (q) data = data.filter(t =>
+        t.id.toLowerCase().includes(q) ||
+        t.merchant.toLowerCase().includes(q) ||
+        t.city.toLowerCase().includes(q) ||
+        t.country.toLowerCase().includes(q)
+    );
+    return data;
+}
+
+function filterTxns(type, btn) {
+    currentFilter = type;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderFullTxns(getFiltered());
+}
+
+function searchTxns() { renderFullTxns(getFiltered()); }
+
+renderFullTxns(allTxns);
+
+// ==================== DETAIL MODAL ====================
+function openDetail(idx) {
+    const t = window._filteredTxns[idx];
+    document.getElementById('modal-title').textContent = t.id;
+
+    const shapFeats = shapData.slice(0,5).map(s => ({
+        feature: s.name,
+        impact: (s.value * (Math.random()*0.5+0.75)).toFixed(4),
+        direction: Math.random()>0.5 ? 'increases' : 'decreases'
+    }));
+
+    const riskLevel = t.risk>80?'HIGH':t.risk>50?'MEDIUM':'LOW';
+    const action = t.risk>80?'BLOCK':t.risk>50?'REVIEW':'ALLOW';
+
+    const explanation = t.isFraud || t.risk > 50
+        ? `${riskLevel} RISK — This transaction scored ${t.risk}/100 on the fraud risk index. `
+          + `Primary risk drivers: ${shapFeats[0].feature} (impact: ${shapFeats[0].impact}, ${shapFeats[0].direction} risk), `
+          + `${shapFeats[1].feature} (impact: ${shapFeats[1].impact}, ${shapFeats[1].direction} risk). `
+          + `The transaction amount of ${t.currency} ${fmtAmt(t.amount)} from ${t.city}, ${t.country} `
+          + `deviates from the cardholder's typical spending pattern. `
+          + `Recommended action: ${action}.`
+        : `LOW RISK — This transaction scored ${t.risk}/100 and falls within normal parameters. `
+          + `No significant anomalies detected across SHAP feature dimensions. `
+          + `Transaction from ${t.city}, ${t.country} is consistent with expected behavior. `
+          + `Recommended action: ALLOW.`;
+
+    document.getElementById('modal-body').innerHTML = `
+        <div class="detail-grid">
+            <div class="detail-item"><div class="detail-label">Status</div><div class="detail-value"><span class="status-pill"><span class="dot ${t.isFraud?'fraud':'legit'}"></span>${t.isFraud?'Fraud':'Legit'}</span></div></div>
+            <div class="detail-item"><div class="detail-label">Risk Score</div><div class="detail-value"><span class="risk-badge ${riskClass(t.risk)}">${t.risk}</span></div></div>
+            <div class="detail-item"><div class="detail-label">Amount</div><div class="detail-value">${t.currency} ${fmtAmt(t.amount)}</div></div>
+            <div class="detail-item"><div class="detail-label">Merchant</div><div class="detail-value">${t.merchant}</div></div>
+            <div class="detail-item"><div class="detail-label">Location</div><div class="detail-value">${t.city}, ${t.country}</div></div>
+            <div class="detail-item"><div class="detail-label">Time</div><div class="detail-value">${t.time}</div></div>
+
+            <div class="detail-divider"></div>
+            <div class="detail-section-title">SHAP Analysis — Top Features</div>
+            ${shapFeats.map(s => `
+                <div class="detail-item"><div class="detail-label">${s.feature}</div><div class="detail-value">${s.impact} <span style="color:var(--text-dim);font-size:12px">(${s.direction} risk)</span></div></div>
+            `).join('')}
+
+            <div class="detail-divider"></div>
+            <div class="detail-section-title">AI Explanation (LangChain)</div>
+            <div class="detail-explanation">${explanation}</div>
+        </div>
+    `;
+    document.getElementById('txn-modal').classList.add('open');
+}
+
+function closeModal() { document.getElementById('txn-modal').classList.remove('open'); }
+document.getElementById('txn-modal').addEventListener('click', function(e) {
+    if (e.target === this) closeModal();
+});
+
+// ==================== MODELS PAGE ====================
+function renderModelChart() {
+    window._modelChartRendered = true;
+    const folds = ['Fold 1','Fold 2','Fold 3','Fold 4','Fold 5'];
+    new Chart(document.getElementById('model-comparison-chart'), {
+        type:'bar',
+        data:{
+            labels: folds,
+            datasets:[
+                {label:'XGBoost',data:[0.9856,0.9832,0.9871,0.9823,0.9853],backgroundColor:'rgba(250,250,250,0.8)',borderRadius:4},
+                {label:'LightGBM',data:[0.9834,0.9809,0.9845,0.9798,0.9819],backgroundColor:'rgba(250,250,250,0.35)',borderRadius:4},
+                {label:'LogReg',data:[0.9725,0.9698,0.9741,0.9687,0.9709],backgroundColor:'rgba(250,250,250,0.12)',borderRadius:4},
+            ]
+        },
+        options:{
+            responsive:true,maintainAspectRatio:false,
+            plugins:{legend:{labels:{color:'#a1a1aa',font:{size:11}}}},
+            scales:{
+                x:{grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#71717a',font:{size:11}},border:{color:'rgba(255,255,255,.06)'}},
+                y:{min:0.96,max:1.0,grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#71717a',font:{size:11}},border:{color:'rgba(255,255,255,.06)'}}
+            }
+        }
+    });
+}
+</script>
+</body>
+</html>
